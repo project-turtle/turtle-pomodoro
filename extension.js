@@ -10,7 +10,7 @@
 //  - run a timer with ctx.addInterval (removed by itself on disable);
 //  - split code over several modules (timer.js) that all reload together.
 //
-// Try it: turtle-ext link examples/pomodoro, then right-click the control →
+// Try it: turtle-ext link . in this folder, then right-click the control →
 // Reload Extension after editing (or turn on Auto Reload).
 
 import Clutter from 'gi://Clutter';

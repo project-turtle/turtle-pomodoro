@@ -1,69 +1,264 @@
-# Pomodoro Timer: an example Turtle Extension
+# Pomodoro Timer
 
-A focus timer for Turtle Shell's top bar and quick settings. It's meant to be
-read: `extension.js` shows the Turtle Extension API (apiVersion 1) and
-`timer.js` holds the timer logic.
+A focus timer for the [Turtle Shell](https://github.com/project-turtle/turtle-shell) top
+bar and quick settings. It is an example extension. Its code shows the Turtle Shell
+extension API, and this README walks through writing an extension of your own.
 
-## Install
+To try it, open Settings → Extensions, click **+**, choose **GitHub Repository…** and
+enter `project-turtle/turtle-pomodoro`. You can also run
+`turtle-ext install github:project-turtle/turtle-pomodoro`.
 
-In Turtle Shell, open **Settings → Extensions → + → GitHub Repository…** and enter
-`project-turtle/turtle-pomodoro` (or paste `https://github.com/project-turtle/turtle-pomodoro`),
-or run:
+## Write a Turtle Shell extension
 
-```sh
-turtle-ext install github:project-turtle/turtle-pomodoro
+You need a Turtle session. Its terminal has the `turtle-ext` command, which talks to the
+running shell. The steps below build a small extension and then point to the parts of
+Pomodoro that do the same thing at full size.
+
+### 1. Make a folder with a manifest
+
+An extension is a folder with a `manifest.json` and a JavaScript module. Start with this
+manifest:
+
+```json
+{
+  "id": "org.example.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Says hello from quick settings.",
+  "author": "Your Name",
+  "license": "GPL-2.0-or-later",
+  "repository": "your-name/turtle-hello",
+  "entry": "extension.js",
+  "icon": "icons/hello-symbolic.svg"
+}
 ```
 
-It follows the latest release and updates itself once a day. To stay on one
-release, pin its tag: `github:project-turtle/turtle-pomodoro@v1.0.0`.
-
-## Develop
-
-From a clone of this repository:
-
-```sh
-turtle-ext link .                      # loads it from this folder
-turtle-ext watch com.example.pomodoro  # reload whenever a file changes
-turtle-ext logs com.example.pomodoro --follow
-```
-
-The control shows up in quick settings the first time (a notification says
-so; Edit Layout… moves it to the top bar). Right-click it for its settings and
-**Reload Extension**; turn on Auto Reload with `turtle-ext watch` or in
-Settings → Extensions.
-
-## What it uses
-
-| API | Where |
+| Field | Rules |
 |---|---|
-| `ctx.registerControl({...})` | the Pomodoro control (toggle, menu, text, status icon) |
-| `createIndicatorActor()` | the progress ring (an `St.DrawingArea`) in the top bar |
-| `buildMenu(menu)` | Start/Pause, Skip, Reset, focus length, a custom row (`menu.addWidget`) |
-| `getContextSettings()` | right-click settings |
-| `handle.rebuildMenu()`, `handle.notifyContextSettingsChanged()` | after the focus length changes |
-| `ctx.store` | durations, notifications, and the timer's state (kept across reloads) |
-| `ctx.addInterval()` | the 1-second tick (removed by itself on disable) |
-| `ctx.notify()`, `ctx.log()` | end of a phase |
+| `id` | Required. Lowercase letters, digits, dots and dashes, up to 80 characters. Pick a name you own, like `org.yourname.hello`. Never change it, because Turtle Shell uses it to match updates. |
+| `version` | Required. Numbers like `1.2.3`, optionally followed by a tag like `-beta.1`. |
+| `apiVersion` | Required. `1` is the only version today. Turtle Shell lists an extension with an unknown version but doesn't load it. |
+| `entry` | The module to load. `extension.js` if you leave it out. |
+| `icon` | A path inside the folder. A `-symbolic.svg` icon follows the theme's colors. |
+| `repository` | `owner/repo` on GitHub. |
 
-## Releasing
+### 2. Write the entry module
 
-1. Bump `"version"` in `manifest.json` and commit it.
-2. Tag the commit `v<version>` and push the tag:
+The entry module exports a class with `enable(ctx)` and `disable()`. Turtle Shell calls
+`enable` when the extension starts and `disable` when it stops or reloads. `enable` may
+be `async`.
+
+```js
+// extension.js
+export default class HelloExtension {
+    enable(ctx) {
+        this._control = ctx.registerControl({
+            id: 'hello',
+            name: 'Hello',
+            icon: 'icons/hello-symbolic.svg',
+            toggleable: true,
+            activate: () => {
+                this._control.active = !this._control.active;
+                ctx.notify('Hello', this._control.active ? 'On' : 'Off');
+            },
+        });
+    }
+
+    disable() {
+        this._control = null;
+    }
+}
+```
+
+`ctx` is the extension's context. Everything you create through it goes away by itself
+when the extension stops: controls, timers, stylesheets and store listeners. That is
+why Pomodoro's `disable()` only saves its state and clears its fields.
+
+When a callback throws, Turtle Shell writes the error to the extension's log and keeps
+running. Read the log with `turtle-ext logs <id>`, or in Settings → Extensions → View Logs.
+
+### 3. Load it from the folder
+
+From the extension's folder in a Turtle session:
+
+```sh
+turtle-ext link .                       # load it from this folder
+turtle-ext watch org.example.hello      # reload it whenever a file changes
+turtle-ext logs org.example.hello --follow
+```
+
+Turtle Shell asks you to confirm before it loads a folder. Each reload copies the folder,
+leaving out `.git`, `node_modules` and `_work`, and imports every module again. Changes
+to any file show up. You can also right-click the control and choose
+**Reload Extension**.
+
+The first time, the new control appears in quick settings and a notification says so. Use
+**Edit Layout…** in quick settings to move it to the top bar.
+
+### 4. Add a control
+
+`ctx.registerControl()` adds a control. It is the same kind of control as the stock
+ones, so it can sit in quick settings, in the top bar, or both. It returns a handle.
+
+These are the options Pomodoro uses (`extension.js`):
+
+```js
+this._control = ctx.registerControl({
+    id: 'timer',                        // unique in this extension
+    name: 'Pomodoro',
+    icon: 'icons/pomodoro-symbolic.svg',
+    toggleable: true,                   // a click calls activate()
+    hasMenu: true,                      // it has a menu (buildMenu)
+    hasShortText: true,                 // it can show text in the top bar ("24:15")
+    hasStatusIcon: true,
+    defaultCompactClick: 'toggle',      // in the top bar, a click toggles
+    placement: 'qs',                    // first placement: 'qs', 'panel', 'both' or 'none'
+    activate: () => this._timer.toggle(),
+    buildMenu: menu => this._buildMenu(menu),
+    createIndicatorActor: () => this._createRing(),
+    getContextSettings: () => this._contextSettings(),
+});
+```
+
+Set fields on the handle to update the control. Pomodoro does this in `_sync()`:
+
+```js
+control.active = timer.running;
+control.shortText = timer.label;
+control.title = 'Focus';
+control.subtitle = '24:15 · Paused';
+```
+
+The handle also has `sensitive`, `visible`, `icon`, `sliderValue` and `sliderMax`, and
+three methods: `rebuildMenu()`, `notifyContextSettingsChanged()` and `destroy()`.
+
+For a slider control, set `hasSlider: true` and handle `onSliderChanged(value)`.
+`onScroll(dx, dy)` handles the scroll wheel over the control.
+
+### 5. Build a menu
+
+`buildMenu(menu)` runs when the menu opens. Pomodoro's menu (`_buildMenu`) uses most of
+the builder:
+
+| Call | Adds |
+|---|---|
+| `menu.addItem(label, onClick, {icon, subtitle, keepOpen})` | A button. It returns an item with `setLabel()` and `setIcon()`. |
+| `menu.addToggle(label, value, onChange)` | A switch. The menu stays open when it flips. |
+| `menu.addRadioGroup(options, active, onChange)` | A set of choices like `[{value: 25, label: '25 Minutes'}]`. |
+| `menu.addSeparator(label)` | A line, with an optional heading. |
+| `menu.addSubMenu(label, populate, {icon})` | A section that expands. `populate` gets its own builder. |
+| `menu.addWidget(actor)` | Any St actor, like Pomodoro's "3 focus sessions done" label. |
+| `menu.setFooterAction(label, onClick)` | A button at the bottom. |
+
+Call `handle.rebuildMenu()` when the menu's content changes. Pomodoro does this when the
+focus length changes.
+
+### 6. Add right-click settings
+
+`getContextSettings()` returns the settings shown when someone right-clicks the control.
+Each entry has a `type`: `toggle`, `radio`, `button` or `separator`.
+
+```js
+_contextSettings() {
+    return [
+        {
+            type: 'toggle',
+            label: 'Notify When a Phase Ends',
+            value: this._ctx.store.get('notify', true),
+            onChange: on => this._ctx.store.set('notify', on),
+        },
+        {
+            type: 'radio',
+            label: 'Focus Length',
+            value: 25,
+            options: [{value: 15, label: '15 Minutes'}, {value: 25, label: '25 Minutes'}],
+            onChange: m => this._setFocus(m),
+        },
+    ];
+}
+```
+
+A `button` entry takes `onClick` instead of `onChange`. Call
+`handle.notifyContextSettingsChanged()` when a value changes some other way.
+
+### 7. Save settings
+
+`ctx.store` holds any value JSON can hold. It needs no schema, and it survives reloads,
+restarts and updates. Turtle Shell writes it to
+`~/.config/turtle-shell/extensions/<id>.json`.
+
+```js
+const durations = ctx.store.get('durations', {});   // the second argument is the default
+ctx.store.set('durations', durations);
+ctx.store.delete('state');
+const stop = ctx.store.onChanged('notify', (key, value) => {});
+```
+
+Pomodoro saves the timer's state on every tick, so a reload carries on where it left off.
+
+### 8. Draw your own indicator
+
+`createIndicatorActor()` returns an actor to show in the top bar instead of the icon.
+Pomodoro returns a `ProgressRing`. It is an `St.DrawingArea` that draws a ring with Cairo
+in the theme's foreground color. The shell adds the top bar's shadow from what you draw, so
+don't draw one yourself.
+
+Define classes with plain `GObject.registerClass()`. Turtle Shell gives each class a
+type name unique to the extension and the reload, so reloading never clashes with the
+old class.
+
+### 9. Use the rest of the context
+
+| Call | What it does |
+|---|---|
+| `ctx.addInterval(ms, callback)` | Calls `callback` every `ms` until it returns `false`. Pomodoro's 1-second tick uses it. |
+| `ctx.addTimeout(ms, callback)` | Calls `callback` once. |
+| `ctx.removeTimeout(id)` | Stops one of the above early. |
+| `ctx.notify(title, body)` | Shows a notification. |
+| `ctx.log()`, `ctx.warn()`, `ctx.error()` | Write to the extension's log. |
+| `ctx.loadStylesheet('stylesheet.css')` | Adds CSS to the shell theme. |
+| `ctx.icon(nameOrPath)` | Turns an icon name or a path in the folder into an icon. |
+| `ctx.getGSettings(schemaId)` | Opens GSettings from a schema compiled in the folder's `schemas/`. |
+| `ctx.dir`, `ctx.dataDir` | The folder the extension runs from, and a folder for its own data. |
+| `ctx.metadata`, `ctx.id` | The manifest and the id. |
+| `ctx.openSettings(panel)` | Opens a Settings page. |
+| `ctx.spawnPrefs(argv)` | Runs a program from the extension's folder, like a preferences window. |
+
+You can split the code into several modules. Pomodoro keeps the timer logic in
+`timer.js` and imports it with `import {PomodoroTimer} from './timer.js'`. Reloads read
+every module again.
+
+### 10. Publish it on GitHub
+
+Turtle Shell installs extensions from GitHub releases. A release needs a `.turtle-ext`
+file, which is a renamed ZIP of the folder.
+
+1. Copy `.github/workflows/release.yml`, `scripts/package.sh` and `.gitattributes` from
+   this repository into yours. The workflow needs no changes.
+2. Push the repository to GitHub as a public repository.
+3. Set `"version"` in `manifest.json`, commit, then tag the commit with the same
+   version and push the tag:
 
    ```sh
-   git tag v1.0.1 && git push origin main v1.0.1
+   git tag v1.0.0
+   git push origin main v1.0.0
    ```
 
-The [Release workflow](.github/workflows/release.yml) checks that the tag
-matches the manifest, builds `com.example.pomodoro-<version>.turtle-ext` with
-`scripts/package.sh` (a ZIP of the committed files, minus the paths marked
-`export-ignore` in `.gitattributes`), and publishes it as a GitHub release.
-Installed copies pick it up on their next daily update check
-(`turtle-ext update` checks now).
+The workflow checks that the tag matches the manifest's version, builds
+`<id>-<version>.turtle-ext` and publishes it as a release. GitHub publishes a SHA-256
+checksum for the file, and Turtle Shell checks it when it downloads. People can then
+install with `turtle-ext install github:your-name/turtle-hello` or from Settings →
+Extensions. Installed copies check for a new release once a day.
 
-To build a package locally: `scripts/package.sh` (installs with
-`turtle-ext install <file>.turtle-ext`).
+`.gitattributes` lists the files to leave out of the package, like `.github`. Add your
+own lines, for example `docs export-ignore` for screenshots. Run `scripts/package.sh` to
+build the package on your computer, then test it with `turtle-ext install
+org.example.hello-1.0.0.turtle-ext`.
 
-## License
+## Release this extension
 
-GPL-2.0-or-later (see `LICENSE`).
+This repository releases the same way. Change `"version"` in `manifest.json`, commit,
+and push a matching tag like `v1.2.0`.
+
+Pomodoro Timer is licensed under GPL-2.0-or-later. See `LICENSE`.
