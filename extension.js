@@ -80,7 +80,7 @@ export default class PomodoroExtension {
         this._control = ctx.registerControl({
             id: 'timer',
             name: 'Pomodoro',
-            icon: 'icons/pomodoro-symbolic.svg',
+            icon: 'icons/sand-watch-symbolic.svg',
             toggleable: true,
             hasMenu: true,
             hasShortText: true,
