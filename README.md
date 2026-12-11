@@ -107,7 +107,7 @@ These are the options Pomodoro uses (`extension.js`):
 this._control = ctx.registerControl({
     id: 'timer',                        // unique in this extension
     name: 'Pomodoro',
-    icon: 'icons/pomodoro-symbolic.svg',
+    icon: 'icons/sand-watch-symbolic.svg',
     toggleable: true,                   // a click calls activate()
     hasMenu: true,                      // it has a menu (buildMenu)
     hasShortText: true,                 // it can show text in the top bar ("24:15")
